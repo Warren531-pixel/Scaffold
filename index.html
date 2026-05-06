@@ -28,7 +28,14 @@
 }
 
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
-html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:11px;}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:'JetBrains Mono',monospace;font-size:11px;}
+/* Designer shell gets theme color — canvas-frame explicitly does NOT */
+.app,
+.topbar,.left-panel,.right-panel,.code-panel,
+.modal,.modal-overlay{color:var(--text);}
+/* Canvas frame is always a white page — never inherits designer theme */
+.canvas-frame{color:#111 !important;}
+.canvas-frame *{color:revert;}
 
 /* ══ APP SHELL ══ */
 .app{display:grid;grid-template-rows:36px 1fr;grid-template-columns:224px 1fr 272px;height:100vh;overflow:hidden;}
@@ -237,7 +244,69 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .modal-btn{padding:5px 14px;border-radius:3px;font-family:inherit;font-size:9px;font-weight:700;letter-spacing:.05em;cursor:pointer;border:1px solid var(--border);background:none;color:var(--muted);text-transform:uppercase;}
 .modal-btn.apply{background:var(--accent);color:#fff;border-color:transparent;}
 
-/* ══ CSS CLASS CHIPS ══ */
+/* ══ COLUMN SPAN DRAG HANDLE ══ */
+.col-drag-handle{
+  position:absolute;
+  right:-5px;top:50%;transform:translateY(-50%);
+  width:10px;height:32px;
+  background:var(--accent);
+  border-radius:3px;
+  cursor:col-resize;
+  z-index:8000;
+  display:flex;align-items:center;justify-content:center;
+  opacity:0;
+  transition:opacity .15s;
+  user-select:none;
+  touch-action:none;
+}
+.col-drag-handle::after{
+  content:'';
+  display:block;width:2px;height:16px;
+  background:rgba(255,255,255,.5);
+  border-radius:1px;
+  box-shadow:4px 0 0 rgba(255,255,255,.5);
+}
+.canvas-frame .scaffold-el.sel .col-drag-handle{opacity:1;}
+.canvas-frame .scaffold-el:hover .col-drag-handle{opacity:.7;}
+
+/* Column snap ghost */
+#colSnapGhost{
+  position:absolute;top:0;bottom:0;
+  background:rgba(79,110,247,.15);
+  border:2px solid var(--accent);
+  border-radius:2px;
+  pointer-events:none;
+  z-index:7999;
+  display:none;
+  transition:left .05s,width .05s;
+}
+#colSnapLabel{
+  position:absolute;top:-22px;left:50%;transform:translateX(-50%);
+  background:var(--accent);color:#fff;
+  font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;
+  padding:2px 6px;border-radius:3px;
+  white-space:nowrap;pointer-events:none;
+}
+
+/* ══ HISTORY LIST ══ */
+.hist-item{
+  display:flex;align-items:center;gap:8px;
+  padding:6px 12px;cursor:pointer;
+  border-bottom:1px solid var(--border);
+  transition:background .07s;
+  position:relative;
+}
+.hist-item:hover{background:var(--surface2);}
+.hist-item.current{background:var(--accent-dim);}
+.hist-item.current::before{
+  content:'';position:absolute;left:0;top:0;bottom:0;
+  width:3px;background:var(--accent);border-radius:0 2px 2px 0;
+}
+.hist-num{font-size:9px;color:var(--muted2);width:20px;flex-shrink:0;text-align:right;}
+.hist-icon{font-size:11px;flex-shrink:0;}
+.hist-label{flex:1;font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.hist-item.current .hist-label{color:var(--accent);font-weight:600;}
+.hist-time{font-size:9px;color:var(--muted2);flex-shrink:0;}
 .class-chip{display:inline-flex;align-items:center;gap:3px;padding:2px 6px 2px 7px;border-radius:3px;font-size:9px;font-weight:600;background:var(--accent-dim);border:1px solid rgba(79,110,247,.35);color:var(--accent);cursor:pointer;white-space:nowrap;}
 .class-chip.active{background:var(--accent);color:#fff;border-color:var(--accent);}
 .class-chip .chip-rm{font-size:11px;line-height:1;color:inherit;opacity:.6;cursor:pointer;background:none;border:none;font-family:inherit;padding:0;}
@@ -365,6 +434,7 @@ pre#codeOut{padding:14px;font-size:10px;line-height:1.65;color:var(--text);white
   </div>
   <div class="tb-sep"></div>
   <button class="tb-btn" id="btnSettings">⚙ Variables</button>
+  <button class="tb-btn" id="btnHistory">⏱ History</button>
   <div class="tb-spacer"></div>
   <button class="tb-btn" id="btnExportSingle">Export HTML</button>
   <button class="tb-btn" id="btnExportSplit">Export Files</button>
@@ -562,14 +632,18 @@ pre#codeOut{padding:14px;font-size:10px;line-height:1.65;color:var(--text);white
   <div id="ctab-css" class="code-editor-wrap">
     <div style="padding:4px 8px;border-bottom:1px solid var(--border);font-size:9px;color:var(--muted);flex-shrink:0;display:flex;align-items:center;gap:6px;">
       Custom CSS
-      <span style="color:var(--muted2);">— added after scaffold.css. Edit freely, applies live.</span>
+      <span style="color:var(--muted2);">— edit freely, applies live on every keystroke</span>
       <button class="hdr-btn" style="margin-left:auto;" id="btnApplyCustomCSS">▶ Apply</button>
     </div>
-    <textarea id="cssEditor" spellcheck="false" placeholder="/* Add your own CSS here */
+    <div style="position:relative;flex:1;display:flex;flex-direction:column;overflow:hidden;">
+      <textarea id="cssEditor" spellcheck="false" placeholder="/* Add your own CSS here */
 .my-class {
   font-family: 'YourFont', sans-serif;
 }
 h1, h2 { letter-spacing: -0.02em; }"></textarea>
+      <!-- Autocomplete dropdown -->
+      <div id="cssAutoComplete" style="display:none;position:absolute;z-index:100;background:var(--surface);border:1px solid var(--border);border-radius:4px;box-shadow:0 4px 16px rgba(0,0,0,.4);min-width:200px;max-height:180px;overflow-y:auto;font-size:10px;"></div>
+    </div>
   </div>
   <!-- Classes browser -->
   <div id="ctab-classes" class="code-editor-wrap">
@@ -582,6 +656,24 @@ h1, h2 { letter-spacing: -0.02em; }"></textarea>
   </div>
 </div>
 </div><!-- .app -->
+
+<!-- ══ HISTORY DRAWER ══ -->
+<div id="historyDrawer" style="display:none;position:fixed;top:36px;right:0;bottom:0;width:260px;background:var(--surface);border-left:1px solid var(--border);z-index:300;flex-direction:column;box-shadow:-4px 0 20px rgba(0,0,0,.3);">
+  <div class="panel-hdr" style="padding:8px 12px;">
+    History
+    <div class="panel-hdr-actions">
+      <button class="hdr-btn" id="btnHistoryClose">×</button>
+    </div>
+  </div>
+  <div style="padding:6px 10px;border-bottom:1px solid var(--border);font-size:9px;color:var(--muted);flex-shrink:0;">
+    Click any entry to restore that state
+  </div>
+  <div id="historyList" style="flex:1;overflow-y:auto;padding:4px 0;"></div>
+  <div style="padding:6px 10px;border-top:1px solid var(--border);display:flex;gap:4px;flex-shrink:0;">
+    <button class="tb-btn" style="flex:1;" id="btnUndoH">← Undo</button>
+    <button class="tb-btn" style="flex:1;" id="btnRedoH">Redo →</button>
+  </div>
+</div>
 
 <!-- ══ SETTINGS MODAL ══ -->
 <div class="modal-overlay" id="settingsModal">
@@ -674,7 +766,8 @@ body { margin: 0; font-family: var(--_primary); font-size: 16px; line-height: 1;
 .section { width: 100%; }
 .grid {
   display: grid;
-  gap: var(--_col-gap);
+  column-gap: var(--_col-gap);
+  row-gap: var(--_col-gap);
   grid-template-columns: repeat(var(--_cols), minmax(0, 1fr));
   width: 100%;
 }
@@ -684,6 +777,8 @@ body { margin: 0; font-family: var(--_primary); font-size: 16px; line-height: 1;
   margin-left: auto;
   margin-right: auto;
 }
+/* Grid gap override via attribute */
+${[4,8,12,14,16,18,24,28,32,40,48,56,64].map(v=>`[grid-gap="${v}"] { column-gap: ${v}px; row-gap: ${v}px; }`).join('\n')}
 .layout { position: relative; width: 100%; }
 .flex { display: flex; }
 .text { color: currentColor; }
@@ -908,10 +1003,96 @@ let currentCodeTab = 'html';
 let uid = 0;
 let toastTimer = null;
 let collapsedIds = new Set();
-let cssClasses = {};        // { '.my-class': { 'color': 'red', ... } }
-let activeCSSClass = null;  // currently editing class name
+let cssClasses = {};
+let activeCSSClass = null;
 let showColGuide = false;
-let customCSS = '';         // raw CSS string from the CSS editor
+let customCSS = '';
+
+// ── UNDO / REDO ──
+const HISTORY_MAX = 50;
+let history = [];
+let historyIndex = -1;
+let _pauseHistory = false;
+
+function saveHistory(label = 'Change') {
+  if (_pauseHistory) return;
+  const snapshot = JSON.stringify({ tree, cssClasses, customCSS });
+  history = history.slice(0, historyIndex + 1);
+  const now = new Date();
+  const time = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0') + ':' + now.getSeconds().toString().padStart(2,'0');
+  history.push({ snapshot, label, time });
+  if (history.length > HISTORY_MAX) history.shift();
+  historyIndex = history.length - 1;
+  renderHistoryPanel();
+}
+
+function restoreHistory(index) {
+  if (index < 0 || index >= history.length) return;
+  historyIndex = index;
+  _pauseHistory = true;
+  const state = JSON.parse(history[index].snapshot);
+  tree = state.tree; cssClasses = state.cssClasses; customCSS = state.customCSS;
+  sel = null; updateInspector._lastElNode = null;
+  applyCustomCSS(customCSS);
+  renderCanvas(); renderLayers(); updateInspector();
+  renderHistoryPanel();
+  _pauseHistory = false;
+  toast('Restored: ' + history[index].label, 'ok');
+}
+
+function undo() {
+  if (historyIndex <= 0) { toast('Nothing to undo', 'warn'); return; }
+  restoreHistory(historyIndex - 1);
+}
+
+function redo() {
+  if (historyIndex >= history.length - 1) { toast('Nothing to redo', 'warn'); return; }
+  restoreHistory(historyIndex + 1);
+}
+
+// ── HISTORY PANEL ──
+const HIST_ICONS = {
+  'Init': '🏁', 'Add': '＋', 'Delete': '✕', 'Reorder': '↕',
+  'Attr': '✏', 'HTML': '⟨⟩', 'Duplicate': '⎘', 'Clear': '⌫',
+  'Span': '↔', 'Change': '·',
+};
+
+function renderHistoryPanel() {
+  const list = document.getElementById('historyList');
+  if (!list) return;
+  list.innerHTML = '';
+  // Show newest first
+  for (let i = history.length - 1; i >= 0; i--) {
+    const entry = history[i];
+    const isCurrent = (i === historyIndex);
+    const item = document.createElement('div');
+    item.className = 'hist-item' + (isCurrent ? ' current' : '');
+
+    const num = document.createElement('span');
+    num.className = 'hist-num';
+    num.textContent = i + 1;
+
+    const icon = document.createElement('span');
+    icon.className = 'hist-icon';
+    const labelKey = Object.keys(HIST_ICONS).find(k => entry.label.startsWith(k)) || 'Change';
+    icon.textContent = HIST_ICONS[labelKey] || '·';
+
+    const lbl = document.createElement('span');
+    lbl.className = 'hist-label';
+    lbl.textContent = entry.label;
+
+    const time = document.createElement('span');
+    time.className = 'hist-time';
+    time.textContent = entry.time;
+
+    item.appendChild(num); item.appendChild(icon); item.appendChild(lbl); item.appendChild(time);
+    item.addEventListener('click', () => restoreHistory(i));
+    list.appendChild(item);
+  }
+  if (!history.length) {
+    list.innerHTML = '<div style="padding:20px 12px;font-size:9px;color:var(--muted2);text-align:center;">No history yet.</div>';
+  }
+}
 
 // flex picker state
 let deskAxis = 'desktop-x', deskVal = null;
@@ -1041,6 +1222,7 @@ function renderLayers() {
       del.onclick = e => {
         e.stopPropagation();
         if (sel === node.id) { sel = null; }
+        updateInspector._lastElNode = null;
         removeNode(node.id);
         renderCanvas(); renderLayers(); updateInspector();
         toast('Deleted', 'warn');
@@ -1076,6 +1258,7 @@ function renderLayers() {
       const targetArr = findParentArr(targetId) || tree;
       const idx = targetArr.findIndex(n => n.id === targetId);
       targetArr.splice(idx, 0, dragNode);
+      saveHistory('Reorder');
       renderCanvas();
       renderLayers();
       toast('Reordered', 'ok');
@@ -1206,6 +1389,101 @@ function renderCanvas() {
         toast('Moved into element', 'ok');
       }
     });
+
+    // ── COLUMN SPAN DRAG HANDLE (layout elements only) ──
+    if (node.type === 'layout') {
+      const handle = document.createElement('div');
+      handle.className = 'col-drag-handle';
+      handle.title = 'Drag to resize column span';
+      el.appendChild(handle);
+
+      handle.addEventListener('pointerdown', e => {
+        e.preventDefault(); e.stopPropagation();
+        handle.setPointerCapture(e.pointerId);
+
+        // Find parent grid element
+        const parentEl = el.parentElement;
+        if (!parentEl) return;
+
+        const frameEl = document.getElementById('canvasFrame');
+        const frameRect = frameEl.getBoundingClientRect();
+        const zoom = parseFloat(document.getElementById('zoomSel').value) || 1;
+
+        // Get column count and gap for current BP
+        const cols = currentBP === 'desktop' ? SV.colsD : currentBP === 'tablet' ? SV.colsT : SV.colsM;
+        const gap  = currentBP === 'desktop' ? SV.gapD  : currentBP === 'tablet' ? SV.gapT  : SV.gapM;
+        const margin = currentBP === 'desktop' ? SV.marginD : currentBP === 'tablet' ? SV.marginT : SV.marginM;
+
+        // Container width — the grid's rendered width
+        const gridRect = parentEl.getBoundingClientRect();
+        const gridW = gridRect.width;
+        const colW = (gridW - gap * (cols - 1)) / cols;
+
+        // Start column span
+        const startSpan = parseInt(node.attrs['d-span'] || node.attrs['t-span'] || node.attrs['m-span'] || '12') || 12;
+        const startX = e.clientX;
+
+        // Ghost overlay
+        let ghost = document.getElementById('colSnapGhost');
+        if (!ghost) {
+          ghost = document.createElement('div');
+          ghost.id = 'colSnapGhost';
+          ghost.innerHTML = '<span id="colSnapLabel"></span>';
+          parentEl.style.position = 'relative';
+          parentEl.appendChild(ghost);
+        }
+        ghost.style.display = 'block';
+
+        // Position ghost to match current element
+        const elRect = el.getBoundingClientRect();
+        const relLeft = (elRect.left - gridRect.left) / zoom;
+        ghost.style.top = ((elRect.top - gridRect.top) / zoom) + 'px';
+        ghost.style.height = (elRect.height / zoom) + 'px';
+        ghost.style.left = relLeft + 'px';
+
+        let currentSpan = startSpan;
+        let dragging = true;
+
+        handle.addEventListener('pointermove', onMove);
+        handle.addEventListener('pointerup', onUp);
+        handle.addEventListener('pointercancel', onUp);
+
+        function onMove(ev) {
+          if (!dragging) return;
+          const dx = (ev.clientX - startX) / zoom;
+          // Columns moved = dx / (colW + gap)
+          const colsMoved = Math.round(dx / (colW + gap));
+          const newSpan = Math.max(1, Math.min(cols, startSpan + colsMoved));
+
+          if (newSpan !== currentSpan) {
+            currentSpan = newSpan;
+            // Update ghost size
+            ghost.style.width = (newSpan * (colW + gap) - gap) + 'px';
+            const label = document.getElementById('colSnapLabel');
+            if (label) label.textContent = `span ${newSpan} / ${cols}`;
+          }
+        }
+
+        function onUp() {
+          if (!dragging) return;
+          dragging = false;
+          handle.removeEventListener('pointermove', onMove);
+          handle.removeEventListener('pointerup', onUp);
+          handle.removeEventListener('pointercancel', onUp);
+
+          // Hide ghost
+          ghost.style.display = 'none';
+
+          // Apply to node
+          const attrKey = currentBP === 'desktop' ? 'd-span' : currentBP === 'tablet' ? 't-span' : 'm-span';
+          node.attrs[attrKey] = String(currentSpan);
+          saveHistory('Span: ' + currentSpan + ' cols');
+          renderCanvas();
+          updateInspector();
+          toast(`${attrKey}: ${currentSpan}`, 'ok');
+        }
+      });
+    }
 
     return el;
   }
@@ -1403,6 +1681,10 @@ function buildLayoutContent(node) {
   // ── GRID ──
   if (node.type === 'grid') {
     inner.appendChild(mkSec('Container', [mkChk('container-class', 'Use .container (max-width centred)', node)], true));
+    inner.appendChild(mkSec('Gap', [
+      subLbl('Column & row gap (overrides SV default)'),
+      mkSel('grid-gap', ['','4','8','12','14','16','18','24','28','32','40','48','56','64'], node),
+    ], true));
     inner.appendChild(mkSec('Indent', [mkSel('indent',['','1','2','3','4'],node)], true));
     inner.appendChild(mkSec('Desktop Padding', [mkSel('d-pad-t',padOpts(),node), mkSel('d-pad-b',padOpts(),node), mkSel('d-pad-l',padOpts(),node), mkSel('d-pad-r',padOpts(),node)], true));
     inner.appendChild(mkSec('Mobile Padding',  [mkSel('m-pad-t',padOpts(),node), mkSel('m-pad-b',padOpts(),node), mkSel('m-pad-l',padOpts(),node), mkSel('m-pad-r',padOpts(),node)]));
@@ -1520,13 +1802,13 @@ function updateInspector() {
   sc.style.display = node ? 'flex' : 'none';
   if (node) { sc.innerHTML = ''; sc.appendChild(buildStylesContent(node)); }
 
-  // Element tab — only refresh if not currently focused inside it
+  // Element tab — only refresh fields if we switched to a different node
   const ec = document.getElementById('elementContent');
   document.getElementById('noSelElement').style.display = node ? 'none' : '';
   ec.style.display = node ? 'flex' : 'none';
-  const elTabActive = document.getElementById('itab-element')?.classList.contains('active');
-  const focusInEl = ec.contains(document.activeElement);
-  if (node && !(elTabActive && focusInEl)) {
+  const sameNode = (node && updateInspector._lastElNode === node.id);
+  if (node && !sameNode) {
+    updateInspector._lastElNode = node.id;
     document.getElementById('elTag').value = node.tag || 'div';
     document.getElementById('elClasses').value = node.classes || '';
     document.getElementById('elId').value = node.elId || '';
@@ -1534,6 +1816,8 @@ function updateInspector() {
     document.getElementById('elTextContent').value = node.textContent || '';
     renderCustomAttrs(node);
     renderInlineStyles(node);
+  } else if (!node) {
+    updateInspector._lastElNode = null;
   }
 
   // Attach events
@@ -1708,6 +1992,7 @@ function attachInspectorEvents() {
       if (val === '') delete node.attrs[attr]; else node.attrs[attr] = val;
       el.classList.toggle('set', val !== '');
       el.closest('.attr-row')?.classList.toggle('set', val !== '');
+      saveHistory('Attr: ' + attr);
       renderCanvas();
     };
   });
@@ -1841,11 +2126,13 @@ document.querySelectorAll('.add-btn[data-add]').forEach(btn => {
       const grid = mkNode('grid'); grid.classes = 'container'; section.children.push(grid);
       const layout = mkNode('layout'); layout.attrs['d-span'] = '12'; grid.children.push(layout);
       sel = section.id;
+      saveHistory('Add scaffold');
       renderCanvas(); renderLayers(); updateInspector();
       toast('.section › .grid › .layout added ✓', 'ok');
     } else {
       const n = addNode(type, sel);
       sel = n.id;
+      saveHistory('Add ' + n.label);
       renderCanvas(); renderLayers(); updateInspector();
       toast('Added ' + n.label, 'ok');
     }
@@ -1904,6 +2191,21 @@ document.getElementById('zoomSel').addEventListener('change', e => {
 // ══════════════════════════════════════════════════
 //   SETTINGS MODAL
 // ══════════════════════════════════════════════════
+// ── HISTORY PANEL ──
+let historyDrawerOpen = false;
+document.getElementById('btnHistory').addEventListener('click', () => {
+  historyDrawerOpen = !historyDrawerOpen;
+  const drawer = document.getElementById('historyDrawer');
+  drawer.style.display = historyDrawerOpen ? 'flex' : 'none';
+  if (historyDrawerOpen) renderHistoryPanel();
+});
+document.getElementById('btnHistoryClose').addEventListener('click', () => {
+  historyDrawerOpen = false;
+  document.getElementById('historyDrawer').style.display = 'none';
+});
+document.getElementById('btnUndoH').addEventListener('click', undo);
+document.getElementById('btnRedoH').addEventListener('click', redo);
+
 document.getElementById('btnSettings').addEventListener('click', () => {
   // Populate modal from SV
   Object.keys(SV).forEach(k => {
@@ -2112,6 +2414,7 @@ document.getElementById('btnParseCode').addEventListener('click', () => {
   const newTree = parseHTMLToTree(html);
   if (newTree === null) { toast('Parse error', 'err'); return; }
   tree = newTree; sel = null;
+  saveHistory('HTML edit');
   renderCanvas(); renderLayers(); updateInspector();
   toast('Canvas updated ✓', 'ok');
 });
@@ -2128,15 +2431,160 @@ document.getElementById('htmlEditor')?.addEventListener('keydown', e => {
 let cssDebounce = null;
 document.getElementById('cssEditor')?.addEventListener('input', e => {
   clearTimeout(cssDebounce);
-  cssDebounce = setTimeout(() => {
-    applyCustomCSS(e.target.value);
-  }, 300);
+  cssDebounce = setTimeout(() => { applyCustomCSS(e.target.value); }, 300);
+  showAutoComplete(e.target);
 });
+document.getElementById('cssEditor')?.addEventListener('blur', () => setTimeout(hideAutoComplete, 150));
+document.getElementById('cssEditor')?.addEventListener('click', e => showAutoComplete(e.target));
 
 document.getElementById('btnApplyCustomCSS')?.addEventListener('click', () => {
   const val = document.getElementById('cssEditor')?.value || '';
   applyCustomCSS(val);
   toast('CSS applied ✓', 'ok');
+});
+
+// ── CSS AUTOCOMPLETE ────────────────────────────────
+const CSS_PROPS = [
+  'display','position','top','right','bottom','left','inset','z-index',
+  'width','height','min-width','min-height','max-width','max-height',
+  'margin','margin-top','margin-right','margin-bottom','margin-left',
+  'padding','padding-top','padding-right','padding-bottom','padding-left',
+  'flex','flex-direction','flex-wrap','flex-flow','flex-shrink','flex-grow','flex-basis',
+  'justify-content','align-items','align-self','align-content','gap','row-gap','column-gap',
+  'grid-template-columns','grid-template-rows','grid-column','grid-row','grid-area',
+  'background','background-color','background-image','background-size','background-position','background-repeat',
+  'color','font-family','font-size','font-weight','font-style','font-variant',
+  'line-height','letter-spacing','word-spacing','text-align','text-transform',
+  'text-decoration','text-shadow','white-space','word-break','overflow-wrap',
+  'border','border-top','border-right','border-bottom','border-left',
+  'border-color','border-width','border-style','border-radius',
+  'border-top-left-radius','border-top-right-radius','border-bottom-left-radius','border-bottom-right-radius',
+  'outline','box-shadow','opacity','visibility','overflow','overflow-x','overflow-y',
+  'transform','transform-origin','transition','animation','cursor','pointer-events',
+  'object-fit','object-position','aspect-ratio','clip-path','filter','backdrop-filter',
+  'user-select','resize','list-style','counter-reset','counter-increment',
+];
+const CSS_VALUES = {
+  'display': ['block','flex','grid','inline','inline-block','inline-flex','none','contents'],
+  'position': ['relative','absolute','fixed','sticky','static'],
+  'flex-direction': ['row','column','row-reverse','column-reverse'],
+  'justify-content': ['flex-start','flex-end','center','space-between','space-around','space-evenly'],
+  'align-items': ['flex-start','flex-end','center','stretch','baseline'],
+  'align-self': ['flex-start','flex-end','center','stretch','auto'],
+  'flex-wrap': ['nowrap','wrap','wrap-reverse'],
+  'overflow': ['hidden','visible','auto','scroll','clip'],
+  'cursor': ['pointer','default','grab','text','crosshair','not-allowed'],
+  'object-fit': ['cover','contain','fill','none','scale-down'],
+  'text-align': ['left','center','right','justify'],
+  'text-transform': ['none','uppercase','lowercase','capitalize'],
+  'font-weight': ['100','200','300','400','500','600','700','800','900','bold','normal'],
+  'background-size': ['cover','contain','auto'],
+  'background-position': ['center','top','bottom','left','right'],
+  'background-repeat': ['no-repeat','repeat','repeat-x','repeat-y'],
+  'pointer-events': ['none','all','auto'],
+  'visibility': ['visible','hidden'],
+  'border-style': ['solid','dashed','dotted','none'],
+  'transition': ['all 0.2s ease','none'],
+  'transform': ['translateX(0)','translateY(0)','rotate(0deg)','scale(1)'],
+};
+
+let acState = { visible: false, items: [], selected: 0, mode: null };
+
+function getCursorWord(ta) {
+  const pos = ta.selectionStart;
+  const text = ta.value.slice(0, pos);
+  // Are we after a colon? Value completion mode
+  const colonMatch = text.match(/([a-z-]+)\s*:\s*([\w-]*)$/);
+  if (colonMatch) return { mode: 'value', prop: colonMatch[1], word: colonMatch[2], pos };
+  // Property mode
+  const propMatch = text.match(/(?:^|[{;}\n]\s*)([a-z-]*)$/);
+  if (propMatch) return { mode: 'prop', word: propMatch[1], pos };
+  return null;
+}
+
+function showAutoComplete(ta) {
+  const ac = document.getElementById('cssAutoComplete');
+  const info = getCursorWord(ta);
+  if (!info || !info.word) { hideAutoComplete(); return; }
+
+  let items = [];
+  if (info.mode === 'prop') {
+    items = CSS_PROPS.filter(p => p.startsWith(info.word) && p !== info.word);
+  } else if (info.mode === 'value') {
+    const vals = CSS_VALUES[info.prop] || [];
+    items = vals.filter(v => v.startsWith(info.word) && v !== info.word);
+  }
+
+  if (!items.length) { hideAutoComplete(); return; }
+
+  acState = { visible: true, items, selected: 0, mode: info.mode, word: info.word };
+  ac.innerHTML = '';
+  items.slice(0, 12).forEach((item, i) => {
+    const row = document.createElement('div');
+    row.style.cssText = `padding:4px 10px;cursor:pointer;${i===0?'background:var(--accent-dim);color:var(--accent);':'color:var(--text);'}`;
+    row.textContent = item;
+    row.dataset.i = i;
+    row.onmousedown = e => { e.preventDefault(); applyACItem(ta, item, info); hideAutoComplete(); };
+    row.onmouseenter = () => {
+      ac.querySelectorAll('[data-i]').forEach(r => {
+        r.style.background = r.dataset.i == i ? 'var(--accent-dim)' : '';
+        r.style.color = r.dataset.i == i ? 'var(--accent)' : 'var(--text)';
+      });
+      acState.selected = i;
+    };
+    ac.appendChild(row);
+  });
+
+  // Position relative to textarea cursor
+  const lineH = 16.5;
+  const lines = ta.value.slice(0, ta.selectionStart).split('\n');
+  const lineNum = lines.length;
+  const top = (lineNum * lineH) + 'px';
+  const left = Math.min(lines[lines.length-1].length * 6.5, 200) + 'px';
+  ac.style.top = top;
+  ac.style.left = left;
+  ac.style.display = 'block';
+}
+
+function hideAutoComplete() {
+  const ac = document.getElementById('cssAutoComplete');
+  if (ac) ac.style.display = 'none';
+  acState.visible = false;
+}
+
+function applyACItem(ta, item, info) {
+  const pos = ta.selectionStart;
+  const before = ta.value.slice(0, pos - info.word.length);
+  const after = ta.value.slice(pos);
+  const suffix = info.mode === 'prop' ? ': ' : '';
+  ta.value = before + item + suffix + after;
+  ta.selectionStart = ta.selectionEnd = pos - info.word.length + item.length + suffix.length;
+  ta.dispatchEvent(new Event('input'));
+}
+
+document.getElementById('cssEditor')?.addEventListener('keydown', e => {
+  if (!acState.visible) return;
+  const ac = document.getElementById('cssAutoComplete');
+  const rows = ac?.querySelectorAll('[data-i]');
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    acState.selected = Math.min(acState.selected + 1, (rows?.length || 1) - 1);
+    rows?.forEach((r,i) => { r.style.background = i===acState.selected?'var(--accent-dim)':''; r.style.color = i===acState.selected?'var(--accent)':'var(--text)'; });
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    acState.selected = Math.max(acState.selected - 1, 0);
+    rows?.forEach((r,i) => { r.style.background = i===acState.selected?'var(--accent-dim)':''; r.style.color = i===acState.selected?'var(--accent)':'var(--text)'; });
+  } else if (e.key === 'Tab' || e.key === 'Enter') {
+    if (rows?.length) {
+      e.preventDefault();
+      const ta = document.getElementById('cssEditor');
+      const info = getCursorWord(ta);
+      applyACItem(ta, acState.items[acState.selected], info);
+      hideAutoComplete();
+    }
+  } else if (e.key === 'Escape') {
+    hideAutoComplete();
+  }
 });
 
 // Code tab switching
@@ -2334,7 +2782,24 @@ function renderClassBrowser() {
         renderCanvas(); renderClassBrowser();
       };
 
-      item.appendChild(chip); item.appendChild(descEl); item.appendChild(addBtn);
+      // Edit button — jump to CSS tab and load this class
+      const editBtn = document.createElement('button');
+      editBtn.className = 'cb-add';
+      editBtn.style.borderColor = 'rgba(139,92,246,.35)';
+      editBtn.style.color = '#8b5cf6';
+      editBtn.textContent = 'Edit';
+      editBtn.onclick = e => {
+        e.stopPropagation();
+        activeCSSClass = cls;
+        // Switch inspector to CSS tab
+        document.querySelectorAll('.insp-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.insp-panel').forEach(p => p.classList.remove('active'));
+        const cssTab = document.querySelector('[data-itab="css"]');
+        if (cssTab) { cssTab.classList.add('active'); document.getElementById('itab-css')?.classList.add('active'); }
+        renderCSSTab();
+      };
+
+      item.appendChild(chip); item.appendChild(descEl); item.appendChild(addBtn); item.appendChild(editBtn);
       body.appendChild(item);
     });
 
@@ -2453,24 +2918,35 @@ document.getElementById('themeBtn').addEventListener('click', () => {
 document.addEventListener('keydown', e => {
   const active = document.activeElement.tagName;
   if (['INPUT','TEXTAREA','SELECT'].includes(active)) return;
+
+  // Undo / Redo
+  if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) {
+    e.preventDefault(); undo(); return;
+  }
+  if ((e.metaKey || e.ctrlKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+    e.preventDefault(); redo(); return;
+  }
+
   if (e.key === 'Escape') {
     sel = null;
     document.getElementById('canvasFrame')?.querySelectorAll('.scaffold-el').forEach(el => el.classList.remove('sel'));
     updateInspector(); renderLayers();
   }
   if ((e.key === 'Delete' || e.key === 'Backspace') && sel) {
+    saveHistory('Delete');
     removeNode(sel); sel = null;
     renderCanvas(); renderLayers(); updateInspector(); toast('Deleted', 'warn');
   }
   if (e.key === 'd' && (e.metaKey || e.ctrlKey) && sel) {
     const orig = findNode(sel);
     if (!orig) return;
-    const fixIds = obj => { obj.id = 'n' + (++uid); obj.children = obj.children.map(c => fixIds({...c, children: [...c.children]})); return obj; };
+    const fixIds = obj => { obj.id = 'n' + (++uid); obj.children = obj.children.map(c => fixIds({...c, children:[...c.children]})); return obj; };
     const dupe = fixIds(JSON.parse(JSON.stringify(orig)));
     const parentArr = findParentArr(orig.id) || tree;
     const idx = parentArr.findIndex(n => n.id === orig.id);
     parentArr.splice(idx + 1, 0, dupe);
     sel = dupe.id;
+    saveHistory('Duplicate');
     renderCanvas(); renderLayers(); updateInspector(); toast('Duplicated ✓', 'ok');
     e.preventDefault();
   }
@@ -2510,6 +2986,7 @@ document.addEventListener('keydown', e => {
   renderCanvas();
   renderLayers();
   updateInspector();
+  saveHistory('Init'); // initial snapshot
 })();
 // ══════════════════════════════════════════════════
 //   COLUMN GUIDE
