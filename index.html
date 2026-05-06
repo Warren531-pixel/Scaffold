@@ -296,6 +296,34 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
   color:rgba(100,130,255,.5);
   user-select:none;
 }
+
+/* ══ CODE EDITOR ══ */
+.code-editor-wrap{display:none;flex-direction:column;flex:1;overflow:hidden;min-height:0;}
+.code-editor-wrap.active{display:flex;}
+#htmlEditor,#cssEditor{
+  flex:1;resize:none;border:none;outline:none;
+  background:var(--surface2);color:var(--text);
+  font-family:'JetBrains Mono',monospace;font-size:10px;line-height:1.65;
+  padding:12px;tab-size:2;white-space:pre;overflow:auto;
+  min-height:0;
+}
+#htmlEditor:focus,#cssEditor:focus{background:var(--surface3);}
+
+/* ══ CLASS BROWSER ══ */
+.cb-group{border-bottom:1px solid var(--border);}
+.cb-group-hdr{padding:5px 10px;font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:space-between;user-select:none;}
+.cb-group-hdr:hover{background:var(--surface2);}
+.cb-group-body{padding:2px 8px 6px;display:none;}
+.cb-group.open .cb-group-body{display:block;}
+.cb-item{display:flex;align-items:center;gap:6px;padding:3px 2px;border-radius:3px;cursor:pointer;transition:background .07s;}
+.cb-item:hover{background:var(--surface2);}
+.cb-item.applied{background:var(--accent-dim);}
+.cb-chip{font-size:9px;font-weight:700;font-family:'JetBrains Mono',monospace;padding:1px 6px;border-radius:2px;white-space:nowrap;flex-shrink:0;}
+.cb-desc{font-size:9px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cb-add{font-size:9px;padding:1px 6px;border-radius:2px;border:1px solid var(--border);background:none;color:var(--muted);cursor:pointer;font-family:inherit;flex-shrink:0;transition:all .1s;white-space:nowrap;}
+.cb-item:hover .cb-add{border-color:var(--accent);color:var(--accent);}
+.cb-item.applied .cb-add{border-color:var(--danger);color:var(--danger);content:'Remove';}
+
 .code-bar{display:flex;align-items:center;gap:5px;padding:5px 8px;border-bottom:1px solid var(--border);flex-shrink:0;}
 .code-tabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0;}
 .code-tab{padding:4px 12px;font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;background:none;border-top:none;border-left:none;border-right:none;font-family:inherit;transition:all .1s;}
@@ -515,16 +543,44 @@ pre#codeOut{padding:14px;font-size:10px;line-height:1.65;color:var(--text);white
 <!-- ══ CODE PANEL ══ -->
 <div class="code-panel" id="codePanel">
   <div class="code-bar">
-    <span style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;">Output</span>
-    <button class="hdr-btn" style="margin-left:auto;" id="btnCopyCode">Copy</button>
+    <span style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;">Editor</span>
+    <div style="margin-left:auto;display:flex;gap:4px;">
+      <button class="hdr-btn" id="btnParseCode" title="Apply code changes to canvas">▶ Apply</button>
+      <button class="hdr-btn" id="btnCopyCode">Copy</button>
+    </div>
   </div>
   <div class="code-tabs">
     <button class="code-tab active" data-ctab="html">HTML</button>
-    <button class="code-tab" data-ctab="css">scaffold.css</button>
+    <button class="code-tab" data-ctab="css">CSS</button>
+    <button class="code-tab" data-ctab="classes">Classes</button>
   </div>
-  <div class="code-scroll"><pre id="codeOut"></pre></div>
+  <!-- HTML editor -->
+  <div id="ctab-html" class="code-editor-wrap active">
+    <textarea id="htmlEditor" spellcheck="false" placeholder="Your HTML will appear here. Edit and click ▶ Apply to update the canvas."></textarea>
+  </div>
+  <!-- CSS editor — raw editable, applies live -->
+  <div id="ctab-css" class="code-editor-wrap">
+    <div style="padding:4px 8px;border-bottom:1px solid var(--border);font-size:9px;color:var(--muted);flex-shrink:0;display:flex;align-items:center;gap:6px;">
+      Custom CSS
+      <span style="color:var(--muted2);">— added after scaffold.css. Edit freely, applies live.</span>
+      <button class="hdr-btn" style="margin-left:auto;" id="btnApplyCustomCSS">▶ Apply</button>
+    </div>
+    <textarea id="cssEditor" spellcheck="false" placeholder="/* Add your own CSS here */
+.my-class {
+  font-family: 'YourFont', sans-serif;
+}
+h1, h2 { letter-spacing: -0.02em; }"></textarea>
+  </div>
+  <!-- Classes browser -->
+  <div id="ctab-classes" class="code-editor-wrap">
+    <div style="padding:5px 8px;border-bottom:1px solid var(--border);font-size:9px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-shrink:0;">
+      All classes
+      <input id="classFilter" class="attr-in" type="text" placeholder="Filter…" style="flex:1;max-width:120px;padding:2px 6px;"/>
+      <span id="classSelTarget" style="color:var(--muted2);font-size:9px;margin-left:auto;"></span>
+    </div>
+    <div id="classBrowser" style="flex:1;overflow-y:auto;padding:4px 0;"></div>
+  </div>
 </div>
-
 </div><!-- .app -->
 
 <!-- ══ SETTINGS MODAL ══ -->
@@ -855,6 +911,7 @@ let collapsedIds = new Set();
 let cssClasses = {};        // { '.my-class': { 'color': 'red', ... } }
 let activeCSSClass = null;  // currently editing class name
 let showColGuide = false;
+let customCSS = '';         // raw CSS string from the CSS editor
 
 // flex picker state
 let deskAxis = 'desktop-x', deskVal = null;
@@ -1052,9 +1109,16 @@ function renderCanvas() {
 
   // Remove all element nodes (not the style tags or guide overlay)
   Array.from(frame.children).forEach(c => {
-    if (c.id === '__scaffold_style' || c.id === '__user_styles' || c.id === 'colGuide') return;
+    if (c.id === '__scaffold_style' || c.id === '__user_styles' || c.id === '__custom_style' || c.id === 'colGuide') return;
     c.remove();
   });
+
+  // Ensure custom CSS is applied
+  if (customCSS) {
+    let ct = document.getElementById('__custom_style');
+    if (!ct) { ct = document.createElement('style'); ct.id = '__custom_style'; frame.prepend(ct); }
+    ct.textContent = customCSS;
+  }
 
   function buildEl(node) {
     if (!node.visible) return null;
@@ -1160,6 +1224,8 @@ function renderCanvas() {
 
   updateCodePanel();
   if (showColGuide) buildColGuide();
+  // Keep HTML editor in sync (only if not focused)
+  updateHTMLEditor();
 }
 
 // ── SELECTION ─────────────────────────────────────
@@ -1911,9 +1977,10 @@ function buildUserCSS() {
 
 function makeFullHTML(inlineCSS) {
   const userCSS = buildUserCSS();
+  const allCustom = [userCSS, customCSS].filter(Boolean).join('\n');
   const cssBlock = inlineCSS
-    ? `  <style>\n${buildScaffoldCSS()}${userCSS}\n  </style>`
-    : `  <link rel="stylesheet" href="scaffold.css"/>${userCSS ? '\n  <style>\n' + userCSS + '\n  </style>' : ''}`;
+    ? `  <style>\n${buildScaffoldCSS()}${allCustom ? '\n' + allCustom : ''}\n  </style>`
+    : `  <link rel="stylesheet" href="scaffold.css"/>${allCustom ? '\n  <style>\n' + allCustom + '\n  </style>' : ''}`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1945,26 +2012,405 @@ function hiCSS(code) {
     .replace(/:\s*([^;{}]+);/g, (_,v) => `: <span class="cv">${v}</span>;`);
 }
 
-function updateCodePanel() {
-  const out = document.getElementById('codeOut');
-  if (!out) return;
-  if (currentCodeTab === 'html') out.innerHTML = hiHTML(makeFullHTML(false));
-  else out.innerHTML = hiCSS(buildScaffoldCSS() + buildUserCSS());
+// ══════════════════════════════════════════════════
+//   CODE EDITOR — HTML + CSS live edit → canvas
+// ══════════════════════════════════════════════════
+
+// customCSS = the raw string in the CSS editor
+// It lives in state (declared at top), applied via __custom_style tag
+
+function applyCustomCSS(css) {
+  customCSS = css;
+  const frame = document.getElementById('canvasFrame');
+  let tag = document.getElementById('__custom_style');
+  if (!tag) { tag = document.createElement('style'); tag.id = '__custom_style'; frame.prepend(tag); }
+  tag.textContent = css;
 }
 
+// Update HTML editor textarea from current tree state
+function updateHTMLEditor() {
+  const el = document.getElementById('htmlEditor');
+  if (el && document.activeElement !== el) el.value = generateHTML(tree, 0);
+}
+
+// Update CSS editor textarea
+function updateCSSEditor() {
+  const el = document.getElementById('cssEditor');
+  if (el && document.activeElement !== el) el.value = customCSS;
+}
+
+function updateCodePanel() {
+  updateHTMLEditor();
+  updateCSSEditor();
+  if (currentCodeTab === 'classes') renderClassBrowser();
+}
+
+// ── HTML editor: parse raw HTML back into tree ──
+function parseHTMLToTree(htmlStr) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<div id="__root">${htmlStr}</div>`, 'text/html');
+  const root = doc.getElementById('__root');
+  if (!root) return null;
+
+  function domToNode(el) {
+    if (el.nodeType !== 1) return null; // skip text nodes at root
+    const tag = el.tagName.toLowerCase();
+    const classes = Array.from(el.classList).filter(c =>
+      !['scaffold-el','sel','hov','t-section','t-grid','t-layout','t-flex','t-text','t-div'].includes(c)
+    );
+    // Detect type from classes
+    let type = 'div';
+    const baseMap = { section:'section', grid:'grid', layout:'layout', flex:'flex', text:'text' };
+    for (const [cls, t] of Object.entries(baseMap)) {
+      if (el.classList.contains(cls)) { type = t; break; }
+    }
+    const node = mkNode(type);
+    node.tag = tag;
+    // Classes = everything except the base scaffold class
+    const baseClass = EL_META[type]?.baseClass || '';
+    node.classes = classes.filter(c => c !== baseClass).join(' ');
+    node.elId = el.id && el.id !== '__root' ? el.id : '';
+
+    // Scaffold attrs
+    Array.from(el.attributes).forEach(attr => {
+      const n = attr.name;
+      if (['id','class','style','data-id'].includes(n)) return;
+      node.attrs[n] = attr.value;
+    });
+
+    // Inline styles
+    if (el.getAttribute('style')) {
+      el.getAttribute('style').split(';').forEach(pair => {
+        const [k, ...vs] = pair.split(':');
+        if (k?.trim()) node.inlineStyles[k.trim()] = vs.join(':').trim();
+      });
+    }
+
+    // Text content (only for leaf elements or text type)
+    const directText = Array.from(el.childNodes)
+      .filter(n => n.nodeType === 3)
+      .map(n => n.textContent.trim())
+      .join('').trim();
+    if (directText) node.textContent = directText;
+
+    // Recurse children (skip sel-badge div)
+    Array.from(el.children).forEach(child => {
+      if (child.classList.contains('sel-badge')) return;
+      const childNode = domToNode(child);
+      if (childNode) node.children.push(childNode);
+    });
+
+    return node;
+  }
+
+  return Array.from(root.children).map(domToNode).filter(Boolean);
+}
+
+// Apply HTML editor content to canvas
+document.getElementById('btnParseCode').addEventListener('click', () => {
+  const html = document.getElementById('htmlEditor')?.value || '';
+  const newTree = parseHTMLToTree(html);
+  if (newTree === null) { toast('Parse error', 'err'); return; }
+  tree = newTree; sel = null;
+  renderCanvas(); renderLayers(); updateInspector();
+  toast('Canvas updated ✓', 'ok');
+});
+
+// Live parse on Ctrl+Enter in HTML editor
+document.getElementById('htmlEditor')?.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    e.preventDefault();
+    document.getElementById('btnParseCode').click();
+  }
+});
+
+// CSS editor: apply live on every keystroke (debounced)
+let cssDebounce = null;
+document.getElementById('cssEditor')?.addEventListener('input', e => {
+  clearTimeout(cssDebounce);
+  cssDebounce = setTimeout(() => {
+    applyCustomCSS(e.target.value);
+  }, 300);
+});
+
+document.getElementById('btnApplyCustomCSS')?.addEventListener('click', () => {
+  const val = document.getElementById('cssEditor')?.value || '';
+  applyCustomCSS(val);
+  toast('CSS applied ✓', 'ok');
+});
+
+// Code tab switching
 document.querySelectorAll('.code-tab').forEach(tab => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.code-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.code-editor-wrap').forEach(p => p.classList.remove('active'));
     tab.classList.add('active');
     currentCodeTab = tab.dataset.ctab;
-    updateCodePanel();
+    const wrap = document.getElementById('ctab-' + currentCodeTab);
+    if (wrap) wrap.classList.add('active');
+    if (currentCodeTab === 'html') updateHTMLEditor();
+    if (currentCodeTab === 'css') updateCSSEditor();
+    if (currentCodeTab === 'classes') renderClassBrowser();
   });
 });
 
 document.getElementById('btnCopyCode').addEventListener('click', () => {
-  const text = currentCodeTab === 'html' ? makeFullHTML(false) : buildScaffoldCSS();
+  let text = '';
+  if (currentCodeTab === 'html') text = makeFullHTML(false);
+  else if (currentCodeTab === 'css') text = (document.getElementById('cssEditor')?.value || '');
+  else text = generateHTML(tree, 0);
   navigator.clipboard.writeText(text).then(() => toast('Copied ✓', 'ok')).catch(() => toast('Copy failed', 'err'));
 });
+
+// ══════════════════════════════════════════════════
+//   CLASS BROWSER
+// ══════════════════════════════════════════════════
+
+// All known scaffold utility + base classes with descriptions
+const SCAFFOLD_CLASSES = {
+  'Base': [
+    { cls:'section',         desc:'Full-width page section wrapper' },
+    { cls:'grid',            desc:'CSS grid — N columns from SV' },
+    { cls:'grid container',  desc:'Grid + centred max-width container' },
+    { cls:'layout',          desc:'Grid cell / column placement' },
+    { cls:'flex',            desc:'Flexbox container' },
+    { cls:'text',            desc:'Text / inline content element' },
+  ],
+  'Display': [
+    { cls:'full-height',     desc:'height: 100%' },
+    { cls:'full-width',      desc:'width: 100%' },
+    { cls:'full-screen',     desc:'100vw × 100svh' },
+    { cls:'inline-block',    desc:'display: inline-block' },
+    { cls:'inline-flex',     desc:'display: inline-flex' },
+    { cls:'display-none',    desc:'display: none' },
+    { cls:'align-center',    desc:'flex justify+align center' },
+    { cls:'absolute-cover',  desc:'position:absolute inset:0 object-fit:cover' },
+  ],
+  'Position': [
+    { cls:'position-relative', desc:'position: relative' },
+    { cls:'position-fixed',    desc:'position: fixed, inset: 0' },
+    { cls:'overflow-hidden',   desc:'overflow: clip' },
+    { cls:'overflow-visible',  desc:'overflow: visible' },
+    { cls:'margin-auto',       desc:'margin: auto (centres block)' },
+  ],
+  'Flex Utility': [
+    { cls:'no-shrink',       desc:'flex-shrink: 0' },
+    { cls:'gap-none',        desc:'gap: 0' },
+  ],
+  'Interaction': [
+    { cls:'cursor-pointer',  desc:'cursor: pointer' },
+    { cls:'link',            desc:'text-decoration:none, color:inherit' },
+  ],
+  'Breakpoints': [
+    { cls:'display-desktop', desc:'Hidden on tablet/mobile' },
+    { cls:'display-tablet',  desc:'Hidden on desktop/mobile' },
+    { cls:'display-mobile',  desc:'Hidden on desktop/tablet' },
+  ],
+};
+
+function renderClassBrowser() {
+  const browser = document.getElementById('classBrowser');
+  const filter  = (document.getElementById('classFilter')?.value || '').toLowerCase();
+  const node     = sel ? findNode(sel) : null;
+  const nodeClasses = (node?.classes || '').split(/\s+/).filter(Boolean);
+
+  // Update target label
+  const targetEl = document.getElementById('classSelTarget');
+  if (targetEl) targetEl.textContent = node ? `→ ${node.label}` : 'No element selected';
+
+  browser.innerHTML = '';
+
+  // ── Scaffold built-in classes ──
+  Object.entries(SCAFFOLD_CLASSES).forEach(([groupName, items]) => {
+    const filtered = items.filter(i =>
+      !filter || i.cls.includes(filter) || i.desc.toLowerCase().includes(filter)
+    );
+    if (!filtered.length) return;
+
+    const group = document.createElement('div');
+    group.className = 'cb-group open';
+
+    const hdr = document.createElement('div');
+    hdr.className = 'cb-group-hdr';
+    hdr.innerHTML = `<span>${groupName}</span><span style="font-size:9px;color:var(--muted2);">${filtered.length}</span>`;
+    hdr.onclick = () => group.classList.toggle('open');
+    group.appendChild(hdr);
+
+    const body = document.createElement('div');
+    body.className = 'cb-group-body';
+
+    filtered.forEach(({ cls, desc }) => {
+      const allCls = cls.split(' ');
+      const applied = allCls.every(c => nodeClasses.includes(c));
+      const item = document.createElement('div');
+      item.className = 'cb-item' + (applied ? ' applied' : '');
+
+      const chip = document.createElement('span');
+      chip.className = 'cb-chip';
+      chip.style.background = 'rgba(79,110,247,.1)';
+      chip.style.color = '#7a9ef5';
+      chip.textContent = '.' + cls.replace(' ','.');
+
+      const descEl = document.createElement('span');
+      descEl.className = 'cb-desc';
+      descEl.textContent = desc;
+
+      const addBtn = document.createElement('button');
+      addBtn.className = 'cb-add';
+      addBtn.textContent = applied ? 'Remove' : 'Add';
+      addBtn.onclick = e => {
+        e.stopPropagation();
+        if (!node) { toast('Select an element first', 'warn'); return; }
+        if (applied) {
+          node.classes = nodeClasses.filter(c => !allCls.includes(c)).join(' ');
+        } else {
+          const existing = (node.classes || '').split(/\s+/).filter(Boolean);
+          node.classes = [...new Set([...existing, ...allCls])].join(' ');
+        }
+        // Sync element tab
+        const elClassesInput = document.getElementById('elClasses');
+        if (elClassesInput) elClassesInput.value = node.classes;
+        renderCanvas(); renderClassBrowser();
+      };
+
+      item.appendChild(chip); item.appendChild(descEl); item.appendChild(addBtn);
+      body.appendChild(item);
+    });
+
+    group.appendChild(body);
+    browser.appendChild(group);
+  });
+
+  // ── User-defined CSS classes ──
+  const userClassEntries = Object.keys(cssClasses);
+  const filteredUser = userClassEntries.filter(c =>
+    !filter || c.includes(filter)
+  );
+  if (filteredUser.length) {
+    const group = document.createElement('div');
+    group.className = 'cb-group open';
+    const hdr = document.createElement('div');
+    hdr.className = 'cb-group-hdr';
+    hdr.innerHTML = `<span>Your Classes</span><span style="font-size:9px;color:var(--muted2);">${filteredUser.length}</span>`;
+    hdr.onclick = () => group.classList.toggle('open');
+    group.appendChild(hdr);
+
+    const body = document.createElement('div');
+    body.className = 'cb-group-body';
+
+    filteredUser.forEach(cls => {
+      const name = cls.startsWith('.') ? cls.slice(1) : cls;
+      const applied = nodeClasses.includes(name);
+      const props = cssClasses[cls];
+      const desc = Object.entries(props).slice(0,3).map(([k,v])=>`${k}:${v}`).join('; ');
+
+      const item = document.createElement('div');
+      item.className = 'cb-item' + (applied ? ' applied' : '');
+
+      const chip = document.createElement('span');
+      chip.className = 'cb-chip';
+      chip.style.background = 'rgba(52,211,153,.1)';
+      chip.style.color = '#34d399';
+      chip.textContent = cls.startsWith('.') ? cls : '.' + name;
+
+      const descEl = document.createElement('span');
+      descEl.className = 'cb-desc';
+      descEl.textContent = desc || '(empty)';
+
+      const addBtn = document.createElement('button');
+      addBtn.className = 'cb-add';
+      addBtn.textContent = applied ? 'Remove' : 'Add';
+      addBtn.onclick = e => {
+        e.stopPropagation();
+        if (!node) { toast('Select an element first', 'warn'); return; }
+        if (applied) {
+          node.classes = nodeClasses.filter(c => c !== name).join(' ');
+        } else {
+          const existing = (node.classes||'').split(/\s+/).filter(Boolean);
+          node.classes = [...new Set([...existing, name])].join(' ');
+        }
+        const elClassesInput = document.getElementById('elClasses');
+        if (elClassesInput) elClassesInput.value = node.classes;
+        renderCanvas(); renderClassBrowser();
+      };
+
+      item.appendChild(chip); item.appendChild(descEl); item.appendChild(addBtn);
+      body.appendChild(item);
+    });
+
+    group.appendChild(body);
+    browser.appendChild(group);
+  }
+
+  // ── Custom CSS classes parsed from cssEditor ──
+  const raw = customCSS || '';
+  const rawClasses = [];
+  const re = /\.([a-zA-Z][\w-]*)\s*\{([^}]*)\}/g;
+  let m;
+  while ((m = re.exec(raw)) !== null) {
+    const name = m[1];
+    if (!cssClasses['.' + name] && !userClassEntries.includes('.' + name)) {
+      rawClasses.push({ name, props: m[2].trim() });
+    }
+  }
+  const filteredRaw = rawClasses.filter(c => !filter || c.name.includes(filter));
+  if (filteredRaw.length) {
+    const group = document.createElement('div');
+    group.className = 'cb-group open';
+    const hdr = document.createElement('div');
+    hdr.className = 'cb-group-hdr';
+    hdr.innerHTML = `<span>CSS Editor Classes</span><span style="font-size:9px;color:var(--muted2);">${filteredRaw.length}</span>`;
+    hdr.onclick = () => group.classList.toggle('open');
+    group.appendChild(hdr);
+
+    const body = document.createElement('div');
+    body.className = 'cb-group-body';
+    filteredRaw.forEach(({ name, props }) => {
+      const applied = nodeClasses.includes(name);
+      const item = document.createElement('div');
+      item.className = 'cb-item' + (applied ? ' applied' : '');
+
+      const chip = document.createElement('span');
+      chip.className = 'cb-chip';
+      chip.style.background = 'rgba(251,191,36,.1)';
+      chip.style.color = '#fbbf24';
+      chip.textContent = '.' + name;
+
+      const descEl = document.createElement('span');
+      descEl.className = 'cb-desc';
+      descEl.textContent = props.replace(/\s+/g,' ').slice(0, 60);
+
+      const addBtn = document.createElement('button');
+      addBtn.className = 'cb-add';
+      addBtn.textContent = applied ? 'Remove' : 'Add';
+      addBtn.onclick = e => {
+        e.stopPropagation();
+        if (!node) { toast('Select an element first', 'warn'); return; }
+        if (applied) {
+          node.classes = nodeClasses.filter(c => c !== name).join(' ');
+        } else {
+          const existing = (node.classes||'').split(/\s+/).filter(Boolean);
+          node.classes = [...new Set([...existing, name])].join(' ');
+        }
+        const elClassesInput = document.getElementById('elClasses');
+        if (elClassesInput) elClassesInput.value = node.classes;
+        renderCanvas(); renderClassBrowser();
+      };
+      item.appendChild(chip); item.appendChild(descEl); item.appendChild(addBtn);
+      body.appendChild(item);
+    });
+    group.appendChild(body);
+    browser.appendChild(group);
+  }
+
+  if (!browser.children.length) {
+    browser.innerHTML = '<div style="padding:20px 12px;font-size:9px;color:var(--muted2);text-align:center;">No classes found.</div>';
+  }
+}
+
+// Class filter input
+document.getElementById('classFilter')?.addEventListener('input', () => renderClassBrowser());
+
 
 // ══════════════════════════════════════════════════
 //   EXPORT
